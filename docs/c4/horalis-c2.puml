@@ -1,0 +1,35 @@
+@startuml
+!include <C4/C4_Container>
+title Horalis — C2: contêineres atuais
+Person(equipe, "Equipe da clínica", "Usa o painel pelo navegador")
+System_Ext(appPaciente, "App do paciente", "Cliente da API; fora do repositório")
+System_Boundary(horalis, "Horalis — serviços do Compose de desenvolvimento") {
+  Container(nginx, "nginx", "Nginx 1.27", "Estáticos e entrada HTTP; localhost:8080")
+  Container(app, "app", "PHP 8.2 / Laravel 10 / PHP-FPM", "Painel Blade e API REST V1")
+  Container(scheduler, "scheduler", "Laravel Artisan / PHP CLI", "Agenda a seleção de lembretes a cada 10 min")
+  Container(worker, "worker", "Laravel Artisan / PHP CLI", "Processa as filas notificacoes e default")
+  ContainerDb(pg, "postgres", "PostgreSQL 16", "Tabelas compartilhadas, tokens e jobs falhos")
+  ContainerDb(redis, "redis", "Redis 7.2 / Predis", "Sessão, cache, travas e filas")
+  ContainerDb(s3, "s3", "S3 API / Adobe S3Mock em dev", "Objetos de anexos; localhost:9090 acessível ao navegador")
+}
+System_Ext(whatsapp, "WhatsApp Cloud API", "Driver remoto opcional")
+System_Ext(twilio, "Twilio SMS", "Driver remoto opcional")
+System_Ext(sentry, "Sentry", "Coleta opcional de erros")
+Rel(equipe, nginx, "Usa o painel e envia anexos", "HTTP em dev / HTML e multipart")
+Rel(appPaciente, nginx, "Consome API V1", "HTTP em dev / JSON e Bearer")
+Rel(nginx, app, "Encaminha requisições PHP", "FastCGI :9000")
+Rel(app, pg, "Persiste e consulta dados e tokens", "SQL/TCP (PDO PgSQL)")
+Rel(app, redis, "Armazena sessão e aplica cache/limite da API", "Protocolo Redis / Predis")
+Rel(app, s3, "Grava anexos e assina acesso ao objeto", "S3 API / HTTP em dev")
+Rel(equipe, s3, "Baixa objeto pela URL temporária", "HTTP em dev / URL pré-assinada")
+Rel(scheduler, pg, "Consulta clínicas e agendamentos elegíveis", "SQL/TCP (PDO PgSQL)")
+Rel(scheduler, redis, "Controla sobreposição e deduplicação; enfileira jobs", "Protocolo Redis / Predis")
+Rel(worker, redis, "Consome jobs", "Protocolo Redis / Predis")
+Rel(worker, pg, "Relê agendamentos e grava envios/falhas", "SQL/TCP (PDO PgSQL)")
+Rel(worker, whatsapp, "Solicita lembrete quando habilitado", "HTTPS / Graph API")
+Rel(worker, twilio, "Solicita SMS quando habilitado", "HTTPS / Twilio REST API")
+Rel(app, sentry, "Reporta exceções se configurado", "HTTPS / SDK Sentry")
+Rel(worker, sentry, "Reporta exceções se configurado", "HTTPS / SDK Sentry")
+Rel(scheduler, sentry, "Reporta exceções se configurado", "HTTPS / SDK Sentry")
+SHOW_LEGEND()
+@enduml
